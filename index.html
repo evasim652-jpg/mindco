@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b5cff">
+  <meta name="description" content="MIND & CO — People. Ideas. Connection.">
+  <title>MIND &amp; CO</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Mind shop"><span class="brand-mark">m</span><span>MIND <b>&amp; CO</b></span></a>
+    <label class="search"><span>⌕</span><input id="search" placeholder="Поиск публикаций"></label>
+    <button class="avatar" id="profileBtn" title="Мой профиль">МС</button>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="user-card">
+        <div class="avatar big">МС</div>
+        <div><strong>Мой профиль</strong><small>People. Ideas. Connection.</small></div>
+      </div>
+      <nav>
+        <a class="active" href="#feed">▦ <span>Новости</span></a>
+        <a href="#friends">♙ <span>Друзья</span></a>
+        <a href="#messages">✉ <span>Сообщения</span></a>
+        <a href="#communities">◉ <span>Сообщества</span></a>
+        <a href="#photos">▧ <span>Фотографии</span></a>
+      </nav>
+      <div class="sidebar-note">Твоя площадка для общения и идей.</div>
+    </aside>
+
+    <section class="content" id="feed">
+      <div class="welcome">
+        <div><p class="eyebrow">ТВОЁ ПРОСТРАНСТВО</p><h1>Добро пожаловать в <span>MIND &amp; CO</span></h1><p>Делись моментами, находи друзей и открывай новое.</p></div>
+        <div class="welcome-orb">m</div>
+      </div>
+
+      <section class="composer card">
+        <div class="composer-head"><div class="avatar">МС</div><strong>Что у тебя нового?</strong></div>
+        <textarea id="postText" rows="3" placeholder="Расскажи, что происходит..."></textarea>
+        <div class="composer-actions"><span class="hint">Будь собой. Твоя лента начинается здесь.</span><button class="primary" id="publishBtn">Опубликовать</button></div>
+      </section>
+
+      <div class="section-title"><h2>Лента новостей</h2><span class="pill">Для тебя</span></div>
+      <div id="posts" class="posts"></div>
+    </section>
+
+    <aside class="rightbar">
+      <div class="card mini-card"><h3>MIND & CO сегодня</h3><p>Место, где встречаются люди, идеи и вдохновение.</p><div class="stat-row"><div><b id="postCount">2</b><small>публикации</small></div><div><b>∞</b><small>возможностей</small></div></div></div>
+      <div class="card mini-card"><h3>Быстрый старт</h3><ul><li>Напиши первую публикацию</li><li>Поделись сайтом с друзьями</li><li>Добавь приложение на экран</li></ul></div>
+      <p class="copyright">MIND & CO · ранняя версия 0.2</p>
+    </aside>
+  </main>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
