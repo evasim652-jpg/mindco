@@ -26,7 +26,40 @@ authBox.innerHTML = `
 `;
 
 content.prepend(authBox);
+const profileBox = document.createElement("section");
+profileBox.className = "card";
+profileBox.style.cssText = "padding:18px;margin-bottom:18px;display:none";
 
+profileBox.innerHTML = `
+  <h2>Мой профиль</h2>
+
+  <div style="text-align:center;margin-bottom:15px">
+    <img id="myAvatar"
+      src=""
+      alt="Аватар"
+      style="width:100px;height:100px;border-radius:50%;object-fit:cover;background:#e5eaf1">
+  </div>
+
+  <label>Фотография профиля</label>
+  <input id="avatarFile" type="file" accept="image/*">
+
+  <label>Имя пользователя</label>
+  <input id="profileUsername" placeholder="Имя пользователя">
+
+  <label>Имя и фамилия</label>
+  <input id="profileFullName" placeholder="Имя и фамилия">
+
+  <label>О себе</label>
+  <textarea id="profileBio" placeholder="Расскажи о себе..." rows="3"></textarea>
+
+  <button class="primary" id="saveProfile" style="margin-top:12px">
+    Сохранить профиль
+  </button>
+
+  <p id="profileMessage"></p>
+`;
+
+content.insertBefore(profileBox, composer);
 const script = document.createElement("script");
 script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
 script.onload = startApp;
