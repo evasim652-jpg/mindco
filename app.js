@@ -4,6 +4,7 @@ const SUPABASE_KEY = "sb_publishable_3cz2-UzKsN2L3FitNBuovg_AC7ojR7F";
 const content = document.querySelector(".content");
 const composer = document.querySelector(".composer");
 const postsContainer = document.querySelector("#posts");
+const userProfilePage = document.querySelector("#userProfilePage");
 const publishBtn = document.querySelector("#publishBtn");
 const postText = document.querySelector("#postText");
 const postCount = document.querySelector("#postCount");
