@@ -91,7 +91,108 @@ function startApp() {
       "'": "&#39;"
     })[char]);
   }
+async function loadMyProfile() {
+  if (!currentUser) return;
 
+  const { data, error } = await db
+    .from("profiles")
+    .select("username,full_name,bio,avatar_url")
+    .eq("id", currentUser.id)
+    .single();
+
+  if (error) {
+    el("profileMessage").textContent = error.message;
+    return;
+  }
+
+  el("profileUsername").value = data.username || "";
+  el("profileFullName").value = data.full_name || "";
+  el("profileBio").value = data.bio || "";
+
+  el("myAvatar").src = data.avatar_url ||
+    "https://placehold.co/100x100?text=Avatar";
+}
+
+el("avatarFile").onchange = () => {
+  const file = el("avatarFile").files[0];
+
+  if (file) {
+    el("myAvatar").src = URL.createObjectURL(file);
+  }
+};
+
+el("saveProfile").onclick = async () => {
+  if (!currentUser) return;
+
+  const username = el("profileUsername").value.trim();
+  const fullName = el("profileFullName").value.trim();
+  const bio = el("profileBio").value.trim();
+  const file = el("avatarFile").files[0];
+
+  if (!username) {
+    el("profileMessage").textContent = "Укажи имя пользователя.";
+    return;
+  }
+
+  const saveButton = el("saveProfile");
+  saveButton.disabled = true;
+  saveButton.textContent = "Сохраняем...";
+
+  try {
+    let avatarUrl = el("myAvatar").src;
+
+    if (file) {
+      if (!file.type.startsWith("image/")) {
+        throw new Error("Выбери файл изображения.");
+      }
+
+      if (file.size > 5 * 1024 * 1024) {
+        throw new Error("Размер фотографии не должен превышать 5 МБ.");
+      }
+
+      const extension = file.name.split(".").pop().replace(/[^a-zA-Z0-9]/g, "") || "jpg";
+      const filePath = currentUser.id + "/" + Date.now() + "." + extension;
+
+      const { error: uploadError } = await db.storage
+        .from("avatars")
+        .upload(filePath, file, {
+          contentType: file.type
+        });
+
+      if (uploadError) throw uploadError;
+
+      const { data: publicData } = db.storage
+        .from("avatars")
+        .getPublicUrl(filePath);
+
+      avatarUrl = publicData.publicUrl;
+    }
+
+    const { error } = await db
+      .from("profiles")
+      .update({
+        username: username,
+        full_name: fullName,
+        bio: bio,
+        avatar_url: avatarUrl
+      })
+      .eq("id", currentUser.id);
+
+    if (error) throw error;
+
+    el("profileMessage").textContent = "Профиль успешно сохранён!";
+    el("avatarFile").value = "";
+
+    await loadMyProfile();
+    await loadPosts();
+
+  } catch (error) {
+    el("profileMessage").textContent = "Ошибка: " + error.message;
+  }
+
+  saveButton.disabled = false;
+  saveButton.textContent = "Сохранить профиль";
+};
   function updateAuthUI() {
     el("authStatus").textContent = currentUser
       ? "Ты вошёл: " + currentUser.email
