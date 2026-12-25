@@ -1,13 +1,12 @@
-
-const SUPABASE_URL = const SUPABASE_URL = "https://mfimrlbxscglzgvunida.supabase.co";
+const SUPABASE_URL = "https://mfimrlbxscglzgvunida.supabase.co";
 const SUPABASE_KEY = "sb_publishable_3cz2-UzKsN2L3FitNBuovg_AC7ojR7F";
 
-const main = document.querySelector("main");
 const content = document.querySelector(".content");
 const composer = document.querySelector(".composer");
 const postsContainer = document.querySelector("#posts");
 const publishBtn = document.querySelector("#publishBtn");
 const postText = document.querySelector("#postText");
+const postCount = document.querySelector("#postCount");
 
 const authBox = document.createElement("section");
 authBox.className = "card";
@@ -35,7 +34,7 @@ script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
 script.onload = startApp;
 script.onerror = () => {
   document.querySelector("#authMessage").textContent =
-    "Не удалось загрузить Supabase.";
+    "Не удалось загрузить Supabase. Проверь интернет.";
 };
 
 document.head.appendChild(script);
@@ -134,30 +133,36 @@ function startApp() {
 
     if (error) {
       postsContainer.textContent =
-        "Не удалось загрузить публикации: " + error.message;
+        "Ошибка загрузки: " + error.message;
       return;
     }
 
     if (!posts || posts.length === 0) {
       postsContainer.innerHTML =
         "<p>Пока публикаций нет. Будь первым!</p>";
-      el("postCount").textContent = "0";
+      postCount.textContent = "0";
       return;
     }
 
     const userIds = [...new Set(posts.map(post => post.user_id))];
 
-    const { data: profiles } = await db
+    const { data: profiles, error: profileError } = await db
       .from("profiles")
       .select("id,username")
       .in("id", userIds);
+
+    if (profileError) {
+      postsContainer.textContent =
+        "Ошибка загрузки профилей: " + profileError.message;
+      return;
+    }
 
     const names = {};
     (profiles || []).forEach(profile => {
       names[profile.id] = profile.username;
     });
 
-    el("postCount").textContent = posts.length;
+    postCount.textContent = posts.length;
 
     postsContainer.innerHTML = posts.map(post => {
       const name = names[post.user_id] || "Пользователь";
