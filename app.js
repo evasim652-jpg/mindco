@@ -443,7 +443,12 @@ function startApp() {
               ${escapeHTML(name.slice(0, 2).toUpperCase())}
             </div>
             <div>
-              <strong>${escapeHTML(name)}</strong>
+              <strong>
+  <a href="#" data-user-profile="${escapeHTML(post.user_id)}"
+     style="color:inherit;text-decoration:none">
+    ${escapeHTML(name)}
+  </a>
+</strong>
               <small>${escapeHTML(date)}</small>
             </div>
           </div>
