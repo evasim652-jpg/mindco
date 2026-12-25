@@ -1,5 +1,6 @@
 const SUPABASE_URL = "https://mfimrlbxscglzgvunida.supabase.co";
 const SUPABASE_KEY = "sb_publishable_3cz2-UzKsN2L3FitNBuovg_AC7ojR7F";
+
 const content = document.querySelector(".content");
 const composer = document.querySelector(".composer");
 const postsContainer = document.querySelector("#posts");
@@ -10,7 +11,6 @@ const postCount = document.querySelector("#postCount");
 const authBox = document.createElement("section");
 authBox.className = "card";
 authBox.style.cssText = "padding:18px;margin-bottom:18px";
-
 authBox.innerHTML = `
   <h2>MIND & CO — аккаунт</h2>
   <p id="authStatus">Войди или создай аккаунт</p>
@@ -24,8 +24,8 @@ authBox.innerHTML = `
   </div>
   <p id="authMessage"></p>
 `;
-
 content.prepend(authBox);
+
 const profileBox = document.createElement("section");
 profileBox.className = "card";
 profileBox.style.cssText = "padding:18px;margin-bottom:18px;display:none";
@@ -60,6 +60,7 @@ profileBox.innerHTML = `
 `;
 
 content.insertBefore(profileBox, composer);
+
 const script = document.createElement("script");
 script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
 script.onload = startApp;
@@ -91,108 +92,114 @@ function startApp() {
       "'": "&#39;"
     })[char]);
   }
-async function loadMyProfile() {
-  if (!currentUser) return;
-profileBox.style.display = "";
-  const { data, error } = await db
-    .from("profiles")
-    .select("username,full_name,bio,avatar_url")
-    .eq("id", currentUser.id)
-    .single();
 
-  if (error) {
-    el("profileMessage").textContent = error.message;
-    return;
-  }
+  async function loadMyProfile() {
+    if (!currentUser) return;
 
-  el("profileUsername").value = data.username || "";
-  el("profileFullName").value = data.full_name || "";
-  el("profileBio").value = data.bio || "";
+    profileBox.style.display = "";
 
-  el("myAvatar").src = data.avatar_url ||
-    "https://placehold.co/100x100?text=Avatar";
-}
+    const { data, error } = await db
+      .from("profiles")
+      .select("username,full_name,bio,avatar_url")
+      .eq("id", currentUser.id)
+      .single();
 
-el("avatarFile").onchange = () => {
-  const file = el("avatarFile").files[0];
-
-  if (file) {
-    el("myAvatar").src = URL.createObjectURL(file);
-  }
-};
-
-el("saveProfile").onclick = async () => {
-  if (!currentUser) return;
-
-  const username = el("profileUsername").value.trim();
-  const fullName = el("profileFullName").value.trim();
-  const bio = el("profileBio").value.trim();
-  const file = el("avatarFile").files[0];
-
-  if (!username) {
-    el("profileMessage").textContent = "Укажи имя пользователя.";
-    return;
-  }
-
-  const saveButton = el("saveProfile");
-  saveButton.disabled = true;
-  saveButton.textContent = "Сохраняем...";
-
-  try {
-    let avatarUrl = el("myAvatar").src;
-
-    if (file) {
-      if (!file.type.startsWith("image/")) {
-        throw new Error("Выбери файл изображения.");
-      }
-
-      if (file.size > 5 * 1024 * 1024) {
-        throw new Error("Размер фотографии не должен превышать 5 МБ.");
-      }
-
-      const extension = file.name.split(".").pop().replace(/[^a-zA-Z0-9]/g, "") || "jpg";
-      const filePath = currentUser.id + "/" + Date.now() + "." + extension;
-
-      const { error: uploadError } = await db.storage
-        .from("avatars")
-        .upload(filePath, file, {
-          contentType: file.type
-        });
-
-      if (uploadError) throw uploadError;
-
-      const { data: publicData } = db.storage
-        .from("avatars")
-        .getPublicUrl(filePath);
-
-      avatarUrl = publicData.publicUrl;
+    if (error) {
+      el("profileMessage").textContent = error.message;
+      return;
     }
 
-    const { error } = await db
-      .from("profiles")
-      .update({
-        username: username,
-        full_name: fullName,
-        bio: bio,
-        avatar_url: avatarUrl
-      })
-      .eq("id", currentUser.id);
+    el("profileUsername").value = data.username || "";
+    el("profileFullName").value = data.full_name || "";
+    el("profileBio").value = data.bio || "";
 
-    if (error) throw error;
-
-    el("profileMessage").textContent = "Профиль успешно сохранён!";
-    el("avatarFile").value = "";
-
-    await loadMyProfile();
-    await loadPosts();
-
-  } catch (error) {
-    el("profileMessage").textContent = "Ошибка: " + error.message;
+    el("myAvatar").src = data.avatar_url ||
+      "https://placehold.co/100x100?text=Avatar";
   }
 
-  saveButton.disabled = false;
-  saveButton.textContent = "Сохранить профиль";
-};
+  el("avatarFile").onchange = () => {
+    const file = el("avatarFile").files[0];
+
+    if (file) {
+      el("myAvatar").src = URL.createObjectURL(file);
+    }
+  };
+
+  el("saveProfile").onclick = async () => {
+    if (!currentUser) return;
+
+    const username = el("profileUsername").value.trim();
+    const fullName = el("profileFullName").value.trim();
+    const bio = el("profileBio").value.trim();
+    const file = el("avatarFile").files[0];
+
+    if (!username) {
+      el("profileMessage").textContent = "Укажи имя пользователя.";
+      return;
+    }
+
+    const saveButton = el("saveProfile");
+    saveButton.disabled = true;
+    saveButton.textContent = "Сохраняем...";
+
+    try {
+      let avatarUrl = el("myAvatar").src;
+
+      if (file) {
+        if (!file.type.startsWith("image/")) {
+          throw new Error("Выбери файл изображения.");
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+          throw new Error("Размер фотографии не должен превышать 5 МБ.");
+        }
+
+        const extension = file.name.split(".").pop()
+          .replace(/[^a-zA-Z0-9]/g, "") || "jpg";
+
+        const filePath = currentUser.id + "/" + Date.now() + "." + extension;
+
+        const { error: uploadError } = await db.storage
+          .from("avatars")
+          .upload(filePath, file, {
+            contentType: file.type
+          });
+
+        if (uploadError) throw uploadError;
+
+        const { data: publicData } = db.storage
+          .from("avatars")
+          .getPublicUrl(filePath);
+
+        avatarUrl = publicData.publicUrl;
+      }
+
+      const { error } = await db
+        .from("profiles")
+        .update({
+          username: username,
+          full_name: fullName,
+          bio: bio,
+          avatar_url: avatarUrl
+        })
+        .eq("id", currentUser.id);
+
+      if (error) throw error;
+
+      el("profileMessage").textContent = "Профиль успешно сохранён!";
+      el("avatarFile").value = "";
+
+      await loadMyProfile();
+      await loadPosts();
+
+    } catch (error) {
+      el("profileMessage").textContent = "Ошибка: " + error.message;
+    }
+
+    saveButton.disabled = false;
+    saveButton.textContent = "Сохранить профиль";
+  };
+
   function updateAuthUI() {
     el("authStatus").textContent = currentUser
       ? "Ты вошёл: " + currentUser.email
@@ -211,9 +218,9 @@ el("saveProfile").onclick = async () => {
     if (currentUser) {
       loadMyProfile();
     }
-}
+  }
 
-el("registerBtn").onclick = async () => {
+  el("registerBtn").onclick = async () => {
     const username = el("authName").value.trim();
     const email = el("authEmail").value.trim();
     const password = el("authPassword").value;
@@ -313,6 +320,7 @@ el("registerBtn").onclick = async () => {
     }
 
     const names = {};
+
     (profiles || []).forEach(profile => {
       names[profile.id] = profile.username;
     });
@@ -326,6 +334,7 @@ el("registerBtn").onclick = async () => {
       const date = new Date(post.created_at).toLocaleString("ru-RU");
 
       const postLikes = likes.filter(like => like.post_id === post.id);
+
       const liked = currentUser &&
         postLikes.some(like => like.user_id === currentUser.id);
 
@@ -335,6 +344,7 @@ el("registerBtn").onclick = async () => {
 
       const commentsHTML = postComments.map(comment => {
         const commentName = names[comment.user_id] || "Пользователь";
+
         const commentDate = new Date(comment.created_at)
           .toLocaleString("ru-RU");
 
@@ -504,6 +514,7 @@ el("registerBtn").onclick = async () => {
     if (!currentUser) return message("Сначала войди в аккаунт.");
 
     const text = postText.value.trim();
+
     if (!text) return message("Напиши что-нибудь перед публикацией.");
 
     publishBtn.disabled = true;
