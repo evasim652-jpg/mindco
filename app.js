@@ -26,7 +26,24 @@ function startApp() {
 
   let currentUser = null;
   let openedUserProfile = null;
+let currentFeed = "all";
 
+const allFeedBtn = document.getElementById("allFeedBtn");
+const followingFeedBtn = document.getElementById("followingFeedBtn");
+
+if (allFeedBtn) {
+  allFeedBtn.onclick = () => {
+    currentFeed = "all";
+    loadPosts();
+  };
+}
+
+if (followingFeedBtn) {
+  followingFeedBtn.onclick = () => {
+    currentFeed = "following";
+    loadPosts();
+  };
+}
   const el = (id) => document.getElementById(id);
 
   function message(text) {
