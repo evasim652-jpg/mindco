@@ -1,5 +1,5 @@
 
-const SUPABASE_URL = "https://mfimrlbxscglzgvunida.supabase.co";
+const SUPABASE_URL = const SUPABASE_URL = "https://mfimrlbxscglzgvunida.supabase.co";
 const SUPABASE_KEY = "sb_publishable_3cz2-UzKsN2L3FitNBuovg_AC7ojR7F";
 
 const app = document.querySelector("main");
