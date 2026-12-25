@@ -211,7 +211,7 @@ el("saveProfile").onclick = async () => {
     if (currentUser) {
       loadMyProfile();
     }
-  el("registerBtn").onclick = async () => {
+} = async () => {
     const username = el("authName").value.trim();
     const email = el("authEmail").value.trim();
     const password = el("authPassword").value;
