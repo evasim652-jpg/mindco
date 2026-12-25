@@ -27,7 +27,92 @@ postsEl.addEventListener("click",e=>{
 document.getElementById("search").addEventListener("input",e=>render(e.target.value));
 document.getElementById("profileBtn").addEventListener("click",()=>toast("Профиль подключим на следующем этапе"));
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
-render();// MIND & CO — авторизация Supabase
+render();
+// MIND & CO — авторизация Supabase
+(async function mindCoAuth() {
+  const SUPABASE_URL = "ВСТАВЬ_СЮДА_PROJECT_URL";
+  const SUPABASE_KEY = "ВСТАВЬ_СЮДА_PUBLISHABLE_KEY";
+
+  const script = document.createElement("script");
+  script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+  document.head.appendChild(script);
+
+  await new Promise((resolve, reject) => {
+    script.onload = resolve;
+    script.onerror = reject;
+  });
+
+  const db = window.supabase.createClient(
+    SUPABASE_URL = "https://mfimrlbxscglzgvunida.supabase.co/rest/v1/"
+    SUPABASE_KEY = "sb_publishable_3cz2-UzKsN2L3FitNBuovg_AC7ojR7F" 
+  );
+
+  const box = document.createElement("section");
+  box.innerHTML = `
+    <h2>MIND & CO — аккаунт</h2>
+    <p id="authStatus">Войди или создай аккаунт</p>
+    <form id="authForm">
+      <input id="authName" placeholder="Имя пользователя">
+      <input id="authEmail" type="email" placeholder="Электронная почта" required>
+      <input id="authPassword" type="password" placeholder="Пароль (не менее 6 символов)" required minlength="6">
+      <button type="submit">Зарегистрироваться</button>
+      <button type="button" id="loginBtn">Войти</button>
+      <button type="button" id="logoutBtn" style="display:none">Выйти</button>
+    </form>
+    <p id="authMessage"></p>
+  `;
+
+  box.style.cssText = "background:white;padding:18px;margin:16px;border-radius:14px";
+  document.querySelector("main").prepend(box);
+
+  const $ = id => document.getElementById(id);
+  const message = text => $("authMessage").textContent = text;
+
+  $("authForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const username = $("authName").value.trim();
+    const email = $("authEmail").value.trim();
+    const password = $("authPassword").value;
+
+    if (!username) return message("Введи имя пользователя.");
+
+    const { data, error } = await db.auth.signUp({
+      email,
+      password,
+      options: { data: { username, full_name: username } }
+    });
+
+    message(error ? error.message :
+      data.session ? "Аккаунт создан!" : "Проверь почту для подтверждения.");
+  });
+
+  $("loginBtn").onclick = async () => {
+    const { error } = await db.auth.signInWithPassword({
+      email: $("authEmail").value.trim(),
+      password: $("authPassword").value
+    });
+    message(error ? error.message : "Ты вошёл в MIND & CO!");
+  };
+
+  $("logoutBtn").onclick = async () => {
+    const { error } = await db.auth.signOut();
+    message(error ? error.message : "Ты вышел из аккаунта.");
+  };
+
+  async function updateAuth() {
+    const { data } = await db.auth.getSession();
+    const user = data.session?.user;
+    $("authStatus").textContent = user ? "Ты вошёл: " + user.email : "Войди или создай аккаунт";
+    $("authName").style.display = user ? "none" : "block";
+    $("authPassword").style.display = user ? "none" : "block";
+    $("authForm").querySelector('[type="submit"]').style.display = user ? "none" : "inline-block";
+    $("loginBtn").style.display = user ? "none" : "inline-block";
+    $("logoutBtn").style.display = user ? "inline-block" : "none";
+  }
+
+  db.auth.onAuthStateChange(updateAuth);
+  await updateAuth();
+})();// MIND & CO — авторизация Supabase
 (async function mindCoAuth() {
   const SUPABASE_URL = "https://mfimrlbxscglzgvunida.supabase.co/rest/v1/";
   const SUPABASE_KEY = "sb_publishable_3cz2-UzKsN2L3FitNBuovg_AC7ojR7F";
