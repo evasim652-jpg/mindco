@@ -207,7 +207,11 @@ el("saveProfile").onclick = async () => {
 
     composer.style.display = currentUser ? "" : "none";
   }
+profileBox.style.display = currentUser ? "" : "none";
 
+if (currentUser) {
+  loadMyProfile();
+}
   el("registerBtn").onclick = async () => {
     const username = el("authName").value.trim();
     const email = el("authEmail").value.trim();
