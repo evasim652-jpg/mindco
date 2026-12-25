@@ -488,6 +488,14 @@ function startApp() {
   }
 
   postsContainer.addEventListener("click", async event => {
+        const profileLink = event.target.closest("[data-user-profile]");
+
+    if (profileLink) {
+      event.preventDefault();
+      const userId = profileLink.dataset.userProfile;
+      await openUserProfile(userId);
+      return;
+    }
     const likeButton = event.target.closest("[data-like-post]");
     const addButton = event.target.closest("[data-add-comment]");
     const deleteButton = event.target.closest("[data-delete-comment]");
