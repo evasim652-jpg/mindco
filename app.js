@@ -262,6 +262,74 @@ function startApp() {
   };
 
   async function loadPosts() {
+    async function openUserProfile(userId) {
+  userProfilePage.style.display = "block";
+  postsContainer.style.display = "none";
+  composer.style.display = "none";
+  profileBox.style.display = "none";
+
+  userProfilePage.innerHTML = "<p>Загружаем профиль...</p>";
+
+  const { data: profile, error } = await db
+    .from("profiles")
+    .select("id,username,full_name,bio,avatar_url")
+    .eq("id", userId)
+    .single();
+
+  if (error) {
+    userProfilePage.innerHTML = "<p>Не удалось загрузить профиль.</p>";
+    return;
+  }
+
+  const { data: posts, error: postsError } = await db
+    .from("posts")
+    .select("content,created_at")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (postsError) {
+    userProfilePage.innerHTML = "<p>Не удалось загрузить публикации.</p>";
+    return;
+  }
+
+  const avatar = profile.avatar_url ||
+    "https://placehold.co/120x120?text=Avatar";
+
+  userProfilePage.innerHTML = `
+    <section class="card" style="padding:20px;margin-bottom:18px">
+      <button id="backToFeed">← Назад в ленту</button>
+
+      <div style="text-align:center;margin-top:18px">
+        <img src="${escapeHTML(avatar)}"
+          alt="Аватар"
+          style="width:120px;height:120px;border-radius:50%;object-fit:cover">
+
+        <h2>${escapeHTML(profile.full_name || profile.username || "Пользователь")}</h2>
+        <p>@${escapeHTML(profile.username || "")}</p>
+        <p>${escapeHTML(profile.bio || "Пока ничего не рассказал о себе.")}</p>
+      </div>
+    </section>
+
+    <h3>Публикации пользователя</h3>
+
+    ${
+      posts.length
+        ? posts.map(post => `
+          <article class="card" style="padding:16px;margin-bottom:12px">
+            <p>${escapeHTML(post.content)}</p>
+            <small>${escapeHTML(new Date(post.created_at).toLocaleString("ru-RU"))}</small>
+          </article>
+        `).join("")
+        : "<p>Пока нет публикаций.</p>"
+    }
+  `;
+
+  document.querySelector("#backToFeed").onclick = () => {
+    userProfilePage.style.display = "none";
+    postsContainer.style.display = "";
+    updateAuthUI();
+  };
+    }
     postsContainer.innerHTML = "<p>Загружаем публикации...</p>";
 
     const { data: posts, error } = await db
