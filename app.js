@@ -2,34 +2,40 @@
 const SUPABASE_URL = const SUPABASE_URL = "https://mfimrlbxscglzgvunida.supabase.co";
 const SUPABASE_KEY = "sb_publishable_3cz2-UzKsN2L3FitNBuovg_AC7ojR7F";
 
-const app = document.querySelector("main");
+const main = document.querySelector("main");
+const content = document.querySelector(".content");
+const composer = document.querySelector(".composer");
+const postsContainer = document.querySelector("#posts");
+const publishBtn = document.querySelector("#publishBtn");
+const postText = document.querySelector("#postText");
 
-app.innerHTML = `
-  <section class="auth-box">
-    <h2>MIND & CO</h2>
-    <p>People. Ideas. Connection.</p>
+const authBox = document.createElement("section");
+authBox.className = "card";
+authBox.style.cssText = "padding:18px;margin-bottom:18px";
 
-    <input id="username" placeholder="Имя пользователя">
-    <input id="email" type="email" placeholder="Электронная почта">
-    <input id="password" type="password" placeholder="Пароль">
-
-    <button id="register">Создать аккаунт</button>
-    <button id="login">Войти</button>
-    <button id="logout" hidden>Выйти</button>
-
-    <p id="message"></p>
-  </section>
-
-  <section id="profile"></section>
+authBox.innerHTML = `
+  <h2>MIND & CO — аккаунт</h2>
+  <p id="authStatus">Войди или создай аккаунт</p>
+  <input id="authName" placeholder="Имя пользователя">
+  <input id="authEmail" type="email" placeholder="Электронная почта">
+  <input id="authPassword" type="password" placeholder="Пароль (минимум 6 символов)">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+    <button class="primary" id="registerBtn">Регистрация</button>
+    <button class="primary" id="loginBtn">Войти</button>
+    <button class="primary" id="logoutBtn" hidden>Выйти</button>
+  </div>
+  <p id="authMessage"></p>
 `;
+
+content.prepend(authBox);
 
 const script = document.createElement("script");
 script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
 
 script.onload = startApp;
 script.onerror = () => {
-  document.querySelector("#message").textContent =
-    "Не удалось загрузить систему авторизации.";
+  document.querySelector("#authMessage").textContent =
+    "Не удалось загрузить Supabase.";
 };
 
 document.head.appendChild(script);
@@ -40,16 +46,47 @@ function startApp() {
     SUPABASE_KEY
   );
 
-  const el = id => document.getElementById(id);
-  const message = text => el("message").textContent = text;
+  let currentUser = null;
 
-  el("register").onclick = async () => {
-    const username = el("username").value.trim();
-    const email = el("email").value.trim();
-    const password = el("password").value;
+  const el = id => document.getElementById(id);
+
+  function message(text) {
+    el("authMessage").textContent = text;
+  }
+
+  function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, char => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[char]);
+  }
+
+  function updateAuthUI() {
+    el("authStatus").textContent = currentUser
+      ? "Ты вошёл: " + currentUser.email
+      : "Войди или создай аккаунт";
+
+    el("authName").hidden = !!currentUser;
+    el("authEmail").hidden = !!currentUser;
+    el("authPassword").hidden = !!currentUser;
+
+    el("registerBtn").hidden = !!currentUser;
+    el("loginBtn").hidden = !!currentUser;
+    el("logoutBtn").hidden = !currentUser;
+
+    composer.style.display = currentUser ? "" : "none";
+  }
+
+  el("registerBtn").onclick = async () => {
+    const username = el("authName").value.trim();
+    const email = el("authEmail").value.trim();
+    const password = el("authPassword").value;
 
     if (!username || !email || password.length < 6) {
-      return message("Заполни все поля. Пароль — минимум 6 символов.");
+      return message("Заполни поля. Пароль — минимум 6 символов.");
     }
 
     const { data, error } = await db.auth.signUp({
@@ -65,58 +102,133 @@ function startApp() {
 
     if (error) return message(error.message);
 
-    message(
-      data.session
-        ? "Аккаунт создан! Добро пожаловать!"
-        : "Проверь почту и подтверди регистрацию."
+    message(data.session
+      ? "Аккаунт создан! Добро пожаловать!"
+      : "Проверь почту и подтверди регистрацию."
     );
   };
 
-  el("login").onclick = async () => {
+  el("loginBtn").onclick = async () => {
     const { error } = await db.auth.signInWithPassword({
-      email: el("email").value.trim(),
-      password: el("password").value
+      email: el("authEmail").value.trim(),
+      password: el("authPassword").value
     });
 
     if (error) return message(error.message);
 
-    message("Добро пожаловать в MIND & CO!");
-    await updateProfile();
+    message("Ты вошёл в MIND & CO!");
   };
 
-  el("logout").onclick = async () => {
+  el("logoutBtn").onclick = async () => {
     const { error } = await db.auth.signOut();
-    message(error ? error.message : "Ты вышел из аккаунта.");
+    if (error) message(error.message);
   };
 
-  async function updateProfile() {
-    const { data } = await db.auth.getUser();
-    const user = data.user;
+  async function loadPosts() {
+    postsContainer.innerHTML = "<p>Загружаем публикации...</p>";
 
-    if (!user) return;
+    const { data: posts, error } = await db
+      .from("posts")
+      .select("id,user_id,content,created_at")
+      .order("created_at", { ascending: false });
 
-    el("profile").innerHTML = `
-      <h3>Мой профиль</h3>
-      <p>${user.user_metadata.username || "Пользователь"}</p>
-      <p>${user.email}</p>
-    `;
+    if (error) {
+      postsContainer.textContent =
+        "Не удалось загрузить публикации: " + error.message;
+      return;
+    }
 
-    el("register").hidden = true;
-    el("login").hidden = true;
-    el("username").hidden = true;
-    el("logout").hidden = false;
+    if (!posts || posts.length === 0) {
+      postsContainer.innerHTML =
+        "<p>Пока публикаций нет. Будь первым!</p>";
+      el("postCount").textContent = "0";
+      return;
+    }
+
+    const userIds = [...new Set(posts.map(post => post.user_id))];
+
+    const { data: profiles } = await db
+      .from("profiles")
+      .select("id,username")
+      .in("id", userIds);
+
+    const names = {};
+    (profiles || []).forEach(profile => {
+      names[profile.id] = profile.username;
+    });
+
+    el("postCount").textContent = posts.length;
+
+    postsContainer.innerHTML = posts.map(post => {
+      const name = names[post.user_id] || "Пользователь";
+      const date = new Date(post.created_at).toLocaleString("ru-RU");
+
+      return `
+        <article class="card post">
+          <div class="post-head">
+            <div class="avatar">
+              ${escapeHTML(name.slice(0, 2).toUpperCase())}
+            </div>
+            <div>
+              <strong>${escapeHTML(name)}</strong>
+              <small>${escapeHTML(date)}</small>
+            </div>
+          </div>
+          <div class="post-body">${escapeHTML(post.content)}</div>
+        </article>
+      `;
+    }).join("");
   }
 
-  db.auth.onAuthStateChange((event, session) => {
-    if (session) updateProfile();
-    else {
-      el("profile").innerHTML = "";
-      el("register").hidden = false;
-      el("login").hidden = false;
-      el("username").hidden = false;
-      el("logout").hidden = true;
+  publishBtn.onclick = async () => {
+    if (!currentUser) {
+      return message("Сначала войди в аккаунт.");
     }
+
+    const text = postText.value.trim();
+
+    if (!text) {
+      return message("Напиши что-нибудь перед публикацией.");
+    }
+
+    publishBtn.disabled = true;
+    publishBtn.textContent = "Публикуем...";
+
+    const { error } = await db
+      .from("posts")
+      .insert({
+        user_id: currentUser.id,
+        content: text
+      });
+
+    publishBtn.disabled = false;
+    publishBtn.textContent = "Опубликовать";
+
+    if (error) {
+      message("Ошибка публикации: " + error.message);
+      return;
+    }
+
+    postText.value = "";
+    message("Публикация добавлена!");
+    await loadPosts();
+  };
+
+  db.auth.onAuthStateChange((event, session) => {
+    currentUser = session?.user || null;
+    updateAuthUI();
   });
 
-  updateProfile();
+  db.auth.getSession().then(({ data, error }) => {
+    if (error) {
+      message(error.message);
+      return;
+    }
+
+    currentUser = data.session?.user || null;
+    updateAuthUI();
+  });
+
+  updateAuthUI();
+  loadPosts();
 }
