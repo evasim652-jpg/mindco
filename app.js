@@ -1,6 +1,5 @@
 const SUPABASE_URL = "https://mfimrlbxscglzgvunida.supabase.co";
 const SUPABASE_KEY = "sb_publishable_3cz2-UzKsN2L3FitNBuovg_AC7ojR7F";
-
 const content = document.querySelector(".content");
 const composer = document.querySelector(".composer");
 const postsContainer = document.querySelector("#posts");
@@ -9,632 +8,560 @@ const publishBtn = document.querySelector("#publishBtn");
 const postText = document.querySelector("#postText");
 const postCount = document.querySelector("#postCount");
 
-const authBox = document.createElement("section");
-authBox.className = "card";
-authBox.style.cssText = "padding:18px;margin-bottom:18px";
-authBox.innerHTML = `
-  <h2>MIND & CO — аккаунт</h2>
-  <p id="authStatus">Войди или создай аккаунт</p>
-  <input id="authName" placeholder="Имя пользователя">
-  <input id="authEmail" type="email" placeholder="Электронная почта">
-  <input id="authPassword" type="password" placeholder="Пароль (минимум 6 символов)">
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-    <button class="primary" id="registerBtn">Регистрация</button>
-    <button class="primary" id="loginBtn">Войти</button>
-    <button class="primary" id="logoutBtn" hidden>Выйти</button>
-  </div>
-  <p id="authMessage"></p>
-`;
+const authBox = document.createElement("div");
+authBox.id = "authBox";
 content.prepend(authBox);
 
-const profileBox = document.createElement("section");
-profileBox.className = "card";
-profileBox.style.cssText = "padding:18px;margin-bottom:18px;display:none";
-
-profileBox.innerHTML = `
-  <h2>Мой профиль</h2>
-  <div style="text-align:center;margin-bottom:15px">
-    <img id="myAvatar" src="" alt="Аватар"
-      style="width:100px;height:100px;border-radius:50%;object-fit:cover;background:#e5eaf1">
-  </div>
-  <label>Фотография профиля</label>
-  <input id="avatarFile" type="file" accept="image/*">
-  <label>Имя пользователя</label>
-  <input id="profileUsername" placeholder="Имя пользователя">
-  <label>Имя и фамилия</label>
-  <input id="profileFullName" placeholder="Имя и фамилия">
-  <label>О себе</label>
-  <textarea id="profileBio" placeholder="Расскажи о себе..." rows="3"></textarea>
-  <button class="primary" id="saveProfile" style="margin-top:12px">
-    Сохранить профиль
-  </button>
-  <p id="profileMessage"></p>
-`;
-
-content.insertBefore(profileBox, composer);
+const profileBox = document.createElement("div");
+profileBox.id = "profileBox";
+content.prepend(profileBox);
 
 const script = document.createElement("script");
 script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
 script.onload = startApp;
-script.onerror = () => {
-  document.querySelector("#authMessage").textContent =
-    "Не удалось загрузить Supabase.";
-};
 document.head.appendChild(script);
 
 function startApp() {
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   let currentUser = null;
-  let openedUserProfile = false;
+  let openedUserProfile = null;
 
-  const el = id => document.getElementById(id);
+  const el = (id) => document.getElementById(id);
 
   function message(text) {
-    el("authMessage").textContent = text;
+    let box = el("appMessage");
+    if (!box) {
+      box = document.createElement("p");
+      box.id = "appMessage";
+      content.prepend(box);
+    }
+    box.textContent = text;
   }
 
   function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, char => ({
+    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
       "&": "&amp;",
       "<": "&lt;",
       ">": "&gt;",
       '"': "&quot;",
-      "'": "&#39;"
+      "'": "&#039;"
     })[char]);
+  }
+
+  function avatar(url, size = 64) {
+    return url
+      ? `<img src="${escapeHTML(url)}" width="${size}" height="${size}" style="border-radius:50%;object-fit:cover">`
+      : `<div style="width:${size}px;height:${size}px;border-radius:50%;background:#444;display:inline-flex;align-items:center;justify-content:center;color:white">M</div>`;
   }
 
   async function loadMyProfile() {
     if (!currentUser) return;
 
-    profileBox.style.display = "";
-
-    const { data, error } = await db
+    const { data } = await db
       .from("profiles")
-      .select("username,full_name,bio,avatar_url")
+      .select("*")
       .eq("id", currentUser.id)
-      .single();
+      .maybeSingle();
 
-    if (error) {
-      el("profileMessage").textContent = error.message;
-      return;
+    if (data) {
+      profileBox.innerHTML = `
+        <div style="padding:12px">
+          ${avatar(data.avatar_url)}
+          <h3>${escapeHTML(data.full_name || data.username || "Мой профиль")}</h3>
+          <p>@${escapeHTML(data.username || "")}</p>
+          <p>${escapeHTML(data.bio || "")}</p>
+          <button id="editProfileBtn">Редактировать профиль</button>
+          <button id="logoutBtn">Выйти</button>
+        </div>
+      `;
+
+      el("editProfileBtn").onclick = showProfileEditor;
+      el("logoutBtn").onclick = async () => {
+        await db.auth.signOut();
+      };
     }
-
-    el("profileUsername").value = data.username || "";
-    el("profileFullName").value = data.full_name || "";
-    el("profileBio").value = data.bio || "";
-
-    el("myAvatar").src = data.avatar_url ||
-      "https://placehold.co/100x100?text=Avatar";
   }
 
-  el("avatarFile").onchange = () => {
-    const file = el("avatarFile").files[0];
-    if (file) {
-      el("myAvatar").src = URL.createObjectURL(file);
-    }
-  };
+  function showProfileEditor() {
+    profileBox.innerHTML = `
+      <h3>Редактировать профиль</h3>
+      <input id="editUsername" placeholder="Имя пользователя">
+      <input id="editFullName" placeholder="Имя и фамилия">
+      <textarea id="editBio" placeholder="О себе"></textarea>
+      <input id="editAvatar" type="file" accept="image/*">
+      <button id="saveProfileBtn">Сохранить</button>
+      <button id="cancelProfileBtn">Отмена</button>
+    `;
 
-  el("saveProfile").onclick = async () => {
-    if (!currentUser) return;
+    db.from("profiles")
+      .select("*")
+      .eq("id", currentUser.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) return;
+        el("editUsername").value = data.username || "";
+        el("editFullName").value = data.full_name || "";
+        el("editBio").value = data.bio || "";
+      });
 
-    const username = el("profileUsername").value.trim();
-    const fullName = el("profileFullName").value.trim();
-    const bio = el("profileBio").value.trim();
-    const file = el("avatarFile").files[0];
+    el("cancelProfileBtn").onclick = loadMyProfile;
 
-    if (!username) {
-      el("profileMessage").textContent = "Укажи имя пользователя.";
-      return;
-    }
+    el("saveProfileBtn").onclick = async () => {
+      const username = el("editUsername").value.trim();
+      const fullName = el("editFullName").value.trim();
+      const bio = el("editBio").value.trim();
+      const file = el("editAvatar").files[0];
 
-    const saveButton = el("saveProfile");
-    saveButton.disabled = true;
-    saveButton.textContent = "Сохраняем...";
-
-    try {
-      let avatarUrl = el("myAvatar").src;
+      let avatarUrl;
 
       if (file) {
-        if (!file.type.startsWith("image/")) {
-          throw new Error("Выбери файл изображения.");
-        }
-
-        if (file.size > 5 * 1024 * 1024) {
-          throw new Error("Размер фотографии не должен превышать 5 МБ.");
-        }
-
-        const extension = file.name.split(".").pop()
-          .replace(/[^a-zA-Z0-9]/g, "") || "jpg";
-
-        const filePath = currentUser.id + "/" + Date.now() + "." + extension;
+        const path = `${currentUser.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
 
         const { error: uploadError } = await db.storage
           .from("avatars")
-          .upload(filePath, file, {
-            contentType: file.type
-          });
+          .upload(path, file, { upsert: true });
 
-        if (uploadError) throw uploadError;
+        if (uploadError) return message(uploadError.message);
 
-        const { data: publicData } = db.storage
-          .from("avatars")
-          .getPublicUrl(filePath);
-
-        avatarUrl = publicData.publicUrl;
+        const { data } = db.storage.from("avatars").getPublicUrl(path);
+        avatarUrl = data.publicUrl;
       }
+
+      const update = {
+        username,
+        full_name: fullName,
+        bio
+      };
+
+      if (avatarUrl) update.avatar_url = avatarUrl;
 
       const { error } = await db
         .from("profiles")
-        .update({
-          username,
-          full_name: fullName,
-          bio,
-          avatar_url: avatarUrl
-        })
+        .update(update)
         .eq("id", currentUser.id);
 
-      if (error) throw error;
+      if (error) return message(error.message);
 
-      el("profileMessage").textContent = "Профиль успешно сохранён!";
-      el("avatarFile").value = "";
-
+      message("Профиль сохранён!");
       await loadMyProfile();
-      await loadPosts();
-
-    } catch (error) {
-      el("profileMessage").textContent = "Ошибка: " + error.message;
-    }
-
-    saveButton.disabled = false;
-    saveButton.textContent = "Сохранить профиль";
-  };
+    };
+  }
 
   function updateAuthUI() {
-    el("authStatus").textContent = currentUser
-      ? "Ты вошёл: " + currentUser.email
-      : "Войди или создай аккаунт";
-
-    el("authName").hidden = !!currentUser;
-    el("authEmail").hidden = !!currentUser;
-    el("authPassword").hidden = !!currentUser;
-    el("registerBtn").hidden = !!currentUser;
-    el("loginBtn").hidden = !!currentUser;
-    el("logoutBtn").hidden = !currentUser;
-
-    if (!openedUserProfile) {
-      composer.style.display = currentUser ? "" : "none";
-      profileBox.style.display = currentUser ? "" : "none";
-    }
-
     if (currentUser) {
+      authBox.innerHTML = "";
+      if (composer) composer.style.display = "";
       loadMyProfile();
+    } else {
+      profileBox.innerHTML = "";
+      if (composer) composer.style.display = "none";
+
+      authBox.innerHTML = `
+        <h3>Добро пожаловать в MIND & CO</h3>
+        <input id="authName" placeholder="Имя пользователя">
+        <input id="authEmail" type="email" placeholder="Email">
+        <input id="authPassword" type="password" placeholder="Пароль">
+        <button id="registerBtn">Регистрация</button>
+        <button id="loginBtn">Войти</button>
+      `;
+
+      el("registerBtn").onclick = async () => {
+        const username = el("authName").value.trim();
+        const email = el("authEmail").value.trim();
+        const password = el("authPassword").value;
+
+        if (!username || !email || password.length < 6) {
+          return message("Заполни поля. Пароль — минимум 6 символов.");
+        }
+
+        const { error } = await db.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              username,
+              full_name: username
+            }
+          }
+        });
+
+        if (error) return message(error.message);
+        message("Регистрация выполнена. Проверь почту, если потребуется подтверждение.");
+      };
+
+      el("loginBtn").onclick = async () => {
+        const email = el("authEmail").value.trim();
+        const password = el("authPassword").value;
+
+        const { error } = await db.auth.signInWithPassword({
+          email,
+          password
+        });
+
+        if (error) return message(error.message);
+      };
     }
   }
 
-  el("registerBtn").onclick = async () => {
-    const username = el("authName").value.trim();
-    const email = el("authEmail").value.trim();
-    const password = el("authPassword").value;
-
-    if (!username || !email || password.length < 6) {
-      return message("Заполни поля. Пароль — минимум 6 символов.");
-    }
-
-    const { data, error } = await db.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          username,
-          full_name: username
-        }
-      }
-    });
-
-    if (error) return message(error.message);
-
-    message(data.session
-      ? "Аккаунт создан! Добро пожаловать!"
-      : "Проверь почту и подтверди регистрацию."
-    );
-  };
-
-  el("loginBtn").onclick = async () => {
-    const { error } = await db.auth.signInWithPassword({
-      email: el("authEmail").value.trim(),
-      password: el("authPassword").value
-    });
-
-    if (error) return message(error.message);
-    message("Ты вошёл в MIND & CO!");
-  };
-
-  el("logoutBtn").onclick = async () => {
-    const { error } = await db.auth.signOut();
-    if (error) message(error.message);
-  };
-
   async function openUserProfile(userId) {
-    openedUserProfile = true;
-
-    userProfilePage.style.display = "block";
-    postsContainer.style.display = "none";
-    composer.style.display = "none";
-    profileBox.style.display = "none";
-
-    userProfilePage.innerHTML = `
-      <section class="card" style="padding:20px">
-        <p>Загружаем профиль...</p>
-      </section>
-    `;
+    openedUserProfile = userId;
 
     const { data: profile, error } = await db
       .from("profiles")
-      .select("id,username,full_name,bio,avatar_url")
+      .select("*")
       .eq("id", userId)
-      .single();
+      .maybeSingle();
 
-    if (error) {
-      userProfilePage.innerHTML = `
-        <section class="card" style="padding:20px">
-          <button id="backToFeed">← Назад в ленту</button>
-          <p>Не удалось загрузить профиль: ${escapeHTML(error.message)}</p>
-        </section>
-      `;
-      el("backToFeed").onclick = closeUserProfile;
-      return;
+    if (error || !profile) return message("Профиль не найден.");
+
+    const { count: followers } = await db
+      .from("follows")
+      .select("*", { count: "exact", head: true })
+      .eq("following_id", userId);
+
+    const { count: following } = await db
+      .from("follows")
+      .select("*", { count: "exact", head: true })
+      .eq("follower_id", userId);
+
+    const { data: followerRows } = await db
+      .from("follows")
+      .select("follower_id")
+      .eq("following_id", userId);
+
+    const { data: followingRows } = await db
+      .from("follows")
+      .select("following_id")
+      .eq("follower_id", userId);
+
+    const followerIds = (followerRows || []).map(row => row.follower_id);
+    const followingIds = (followingRows || []).map(row => row.following_id);
+
+    let followerProfiles = [];
+    let followingProfiles = [];
+
+    if (followerIds.length) {
+      const { data } = await db
+        .from("profiles")
+        .select("id,username,full_name,avatar_url")
+        .in("id", followerIds);
+      followerProfiles = data || [];
     }
 
-    const avatar = profile.avatar_url ||
-      "https://placehold.co/120x120?text=Avatar";
+    if (followingIds.length) {
+      const { data } = await db
+        .from("profiles")
+        .select("id,username,full_name,avatar_url")
+        .in("id", followingIds);
+      followingProfiles = data || [];
+    }
 
-    const { data: userPosts, error: postsError } = await db
+    let followButton = "";
+
+    if (currentUser && currentUser.id !== userId) {
+      const { data: existing } = await db
+        .from("follows")
+        .select("id")
+        .eq("follower_id", currentUser.id)
+        .eq("following_id", userId)
+        .maybeSingle();
+
+      followButton = existing
+        ? `<button id="followToggleBtn">Отписаться</button>`
+        : `<button id="followToggleBtn">Подписаться</button>`;
+    }
+
+    const renderPeople = (people) => {
+      if (!people.length) return "<p>Пока никого нет.</p>";
+
+      return people.map(person => `
+        <div style="display:flex;align-items:center;gap:10px;margin:8px 0">
+          ${avatar(person.avatar_url, 36)}
+          <a href="#" data-user-profile="${escapeHTML(person.id)}">
+            ${escapeHTML(person.full_name || person.username || "Пользователь")}
+          </a>
+        </div>
+      `).join("");
+    };
+
+    const { data: posts } = await db
       .from("posts")
-      .select("id,content,created_at")
+      .select("*")
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
 
-    if (postsError) {
-      userProfilePage.innerHTML = `
-        <section class="card" style="padding:20px">
-          <button id="backToFeed">← Назад в ленту</button>
-          <p>Ошибка загрузки публикаций: ${escapeHTML(postsError.message)}</p>
-        </section>
-      `;
-      el("backToFeed").onclick = closeUserProfile;
-      return;
-    }
+    userProfilePage.style.display = "block";
+    postsContainer.style.display = "none";
+    if (composer) composer.style.display = "none";
+    profileBox.style.display = "none";
+    authBox.style.display = "none";
 
     userProfilePage.innerHTML = `
-      <section class="card" style="padding:20px;margin-bottom:18px">
-        <button id="backToFeed">← Назад в ленту</button>
+      <button id="backToFeedBtn">← Назад</button>
+      <div style="padding:14px">
+        ${avatar(profile.avatar_url, 90)}
+        <h2>${escapeHTML(profile.full_name || profile.username || "Пользователь")}</h2>
+        <p>@${escapeHTML(profile.username || "")}</p>
+        <p>${escapeHTML(profile.bio || "")}</p>
 
-        <div style="text-align:center;margin-top:18px">
-          <img src="${escapeHTML(avatar)}"
-            alt="Аватар"
-            style="width:120px;height:120px;border-radius:50%;object-fit:cover">
+        ${followButton}
 
-          <h2>${escapeHTML(profile.full_name || profile.username || "Пользователь")}</h2>
-          <p>@${escapeHTML(profile.username || "")}</p>
-          <p>${escapeHTML(profile.bio || "Пока ничего не рассказал о себе.")}</p>
+        <div style="display:flex;gap:22px;margin:18px 0">
+          <div><strong>${followers || 0}</strong><br>Подписчики</div>
+          <div><strong>${following || 0}</strong><br>Подписки</div>
         </div>
-      </section>
 
-      <h3>Публикации пользователя</h3>
+        <h3>Подписчики</h3>
+        ${renderPeople(followerProfiles)}
 
-      ${
-        userPosts.length
-          ? userPosts.map(post => `
-            <article class="card" style="padding:16px;margin-bottom:12px">
-              <p>${escapeHTML(post.content)}</p>
-              <small>${escapeHTML(new Date(post.created_at).toLocaleString("ru-RU"))}</small>
-            </article>
-          `).join("")
-          : "<p>Пока нет публикаций.</p>"
-      }
+        <h3>Подписки</h3>
+        ${renderPeople(followingProfiles)}
+
+        <h3>Публикации</h3>
+        ${(posts || []).map(post => `
+          <div style="padding:12px;margin:10px 0;border:1px solid #777;border-radius:10px">
+            <p>${escapeHTML(post.content)}</p>
+            <small>${new Date(post.created_at).toLocaleString("ru-RU")}</small>
+          </div>
+        `).join("")}
+      </div>
     `;
 
-    el("backToFeed").onclick = closeUserProfile;
+    el("backToFeedBtn").onclick = closeUserProfile;
+
+    const toggle = el("followToggleBtn");
+
+    if (toggle) {
+      toggle.onclick = async () => {
+        toggle.disabled = true;
+
+        const { data: existing } = await db
+          .from("follows")
+          .select("id")
+          .eq("follower_id", currentUser.id)
+          .eq("following_id", userId)
+          .maybeSingle();
+
+        let result;
+
+        if (existing) {
+          result = await db
+            .from("follows")
+            .delete()
+            .eq("follower_id", currentUser.id)
+            .eq("following_id", userId);
+        } else {
+          result = await db
+            .from("follows")
+            .insert({
+              follower_id: currentUser.id,
+              following_id: userId
+            });
+        }
+
+        if (result.error) {
+          message(result.error.message);
+          toggle.disabled = false;
+          return;
+        }
+
+        await openUserProfile(userId);
+      };
+    }
   }
 
   function closeUserProfile() {
-    openedUserProfile = false;
+    openedUserProfile = null;
     userProfilePage.style.display = "none";
     postsContainer.style.display = "";
-    updateAuthUI();
+    profileBox.style.display = "";
+    authBox.style.display = "";
+    if (composer && currentUser) composer.style.display = "";
     loadPosts();
   }
 
   async function loadPosts() {
+    if (openedUserProfile) return;
+
     const { data: posts, error } = await db
       .from("posts")
-      .select("id,user_id,content,created_at")
+      .select("*")
       .order("created_at", { ascending: false });
 
-    if (error) {
-      postsContainer.textContent = "Ошибка загрузки: " + error.message;
-      return;
+    if (error) return message(error.message);
+
+    const userIds = [...new Set((posts || []).map(post => post.user_id))];
+
+    let profiles = [];
+    let likes = [];
+    let comments = [];
+
+    if (userIds.length) {
+      const { data } = await db
+        .from("profiles")
+        .select("*")
+        .in("id", userIds);
+      profiles = data || [];
     }
 
-    if (!posts || posts.length === 0) {
-      postsContainer.innerHTML = "<p>Пока публикаций нет. Будь первым!</p>";
-      postCount.textContent = "0";
-      return;
-    }
+    const postIds = (posts || []).map(post => post.id);
 
-    const postIds = posts.map(post => post.id);
-    const userIds = [...new Set(posts.map(post => post.user_id))];
+    if (postIds.length) {
+      const { data: likeData } = await db
+        .from("likes")
+        .select("*")
+        .in("post_id", postIds);
+      likes = likeData || [];
 
-    const [likeResult, commentResult] = await Promise.all([
-      db.from("likes")
-        .select("post_id,user_id")
-        .in("post_id", postIds),
-
-      db.from("comments")
-        .select("id,post_id,user_id,content,created_at")
+      const { data: commentData } = await db
+        .from("comments")
+        .select("*")
         .in("post_id", postIds)
-        .order("created_at", { ascending: true })
-    ]);
-
-    if (likeResult.error) {
-      postsContainer.textContent = "Ошибка лайков: " + likeResult.error.message;
-      return;
+        .order("created_at", { ascending: true });
+      comments = commentData || [];
     }
 
-    if (commentResult.error) {
-      postsContainer.textContent = "Ошибка комментариев: " + commentResult.error.message;
-      return;
-    }
+    const profileMap = Object.fromEntries(profiles.map(p => [p.id, p]));
 
-    const comments = commentResult.data || [];
-    comments.forEach(comment => userIds.push(comment.user_id));
-
-    const allUserIds = [...new Set(userIds)];
-
-    const { data: profiles, error: profileError } = await db
-      .from("profiles")
-      .select("id,username")
-      .in("id", allUserIds);
-
-    if (profileError) {
-      postsContainer.textContent = "Ошибка профилей: " + profileError.message;
-      return;
-    }
-
-    const names = {};
-    (profiles || []).forEach(profile => {
-      names[profile.id] = profile.username;
-    });
-
-    const likes = likeResult.data || [];
-    postCount.textContent = posts.length;
-
-    postsContainer.innerHTML = posts.map(post => {
-      const name = names[post.user_id] || "Пользователь";
-      const date = new Date(post.created_at).toLocaleString("ru-RU");
-
+    postsContainer.innerHTML = (posts || []).map(post => {
+      const author = profileMap[post.user_id] || {};
       const postLikes = likes.filter(like => like.post_id === post.id);
+      const postComments = comments.filter(comment => comment.post_id === post.id);
 
-      const liked = currentUser &&
-        postLikes.some(like => like.user_id === currentUser.id);
-
-      const postComments = comments.filter(
-        comment => comment.post_id === post.id
-      );
-
-      const commentsHTML = postComments.map(comment => {
-        const commentName = names[comment.user_id] || "Пользователь";
-        const commentDate = new Date(comment.created_at)
-          .toLocaleString("ru-RU");
-
-        return `
-          <div style="padding:10px;margin-top:8px;background:#f2f6fc;border-radius:10px">
-            <strong>${escapeHTML(commentName)}</strong>
-            <small style="display:block;color:#777">
-              ${escapeHTML(commentDate)}
-            </small>
-            <div style="margin-top:5px">
-              ${escapeHTML(comment.content)}
-            </div>
-            ${
-              currentUser && currentUser.id === comment.user_id
-                ? `<button data-delete-comment="${escapeHTML(comment.id)}"
-                    style="margin-top:6px">Удалить</button>`
-                : ""
-            }
-          </div>
-        `;
-      }).join("");
+      const liked = currentUser && postLikes.some(like => like.user_id === currentUser.id);
 
       return `
-        <article class="card post" data-post-id="${escapeHTML(post.id)}">
-          <div class="post-head">
-            <div class="avatar">
-              ${escapeHTML(name.slice(0, 2).toUpperCase())}
-            </div>
-            <div>
-              <strong>
-                <a href="#" data-user-profile="${escapeHTML(post.user_id)}"
-                  style="color:inherit;text-decoration:none">
-                  ${escapeHTML(name)}
-                </a>
-              </strong>
-              <small>${escapeHTML(date)}</small>
-            </div>
+        <div class="post" style="padding:14px;margin:12px 0;border:1px solid #777;border-radius:12px">
+          <p>
+            <a href="#" data-user-profile="${escapeHTML(post.user_id)}">
+              ${escapeHTML(author.full_name || author.username || "Пользователь")}
+            </a>
+          </p>
+
+          <p>${escapeHTML(post.content)}</p>
+          <small>${new Date(post.created_at).toLocaleString("ru-RU")}</small>
+
+          <div style="margin-top:10px">
+            <button data-like="${escapeHTML(post.id)}">${liked ? "♥" : "♡"} ${postLikes.length}</button>
           </div>
 
-          <div class="post-body">${escapeHTML(post.content)}</div>
-
-          <div style="padding:12px 0">
-            <button class="primary"
-              data-like-post="${escapeHTML(post.id)}"
-              style="background:${liked ? "#dceaff" : "#f0f4fa"};color:#1765c1">
-              ${liked ? "♥" : "♡"} ${postLikes.length} Лайк
-            </button>
+          <div style="margin-top:12px">
+            ${postComments.map(comment => `
+              <p>
+                ${escapeHTML(profileMap[comment.user_id]?.username || "Пользователь")}:
+                ${escapeHTML(comment.content)}
+              </p>
+            `).join("")}
           </div>
 
-          <div style="border-top:1px solid #e5eaf1;padding-top:12px">
-            <strong>Комментарии (${postComments.length})</strong>
-            <div>${commentsHTML}</div>
-
-            <textarea class="comment-input"
-              placeholder="Напиши комментарий..."
-              rows="2"
-              style="width:100%;margin-top:12px;padding:10px;border-radius:10px;box-sizing:border-box"></textarea>
-
-            <button class="primary"
-              data-add-comment="${escapeHTML(post.id)}"
-              style="margin-top:8px">
-              Отправить комментарий
-            </button>
-          </div>
-        </article>
+          ${currentUser ? `
+            <input id="comment-${escapeHTML(post.id)}" placeholder="Написать комментарий">
+            <button data-comment="${escapeHTML(post.id)}">Отправить</button>
+          ` : ""}
+        </div>
       `;
     }).join("");
+
+    if (postCount) postCount.textContent = (posts || []).length;
   }
 
-  postsContainer.addEventListener("click", async event => {
+  postsContainer.addEventListener("click", async (event) => {
     const profileLink = event.target.closest("[data-user-profile]");
 
     if (profileLink) {
       event.preventDefault();
-      const userId = profileLink.dataset.userProfile;
-      await openUserProfile(userId);
+      openUserProfile(profileLink.dataset.userProfile);
       return;
     }
 
-    const likeButton = event.target.closest("[data-like-post]");
-    const addButton = event.target.closest("[data-add-comment]");
-    const deleteButton = event.target.closest("[data-delete-comment]");
+    const likeButton = event.target.closest("[data-like]");
 
     if (likeButton) {
-      if (!currentUser) return message("Войди, чтобы ставить лайки.");
+      if (!currentUser) return message("Войди, чтобы поставить лайк.");
 
-      const postId = likeButton.dataset.likePost;
-      likeButton.disabled = true;
+      const postId = likeButton.dataset.like;
 
-      const { data: existing, error: findError } = await db
+      const { data: existing } = await db
         .from("likes")
         .select("id")
         .eq("post_id", postId)
         .eq("user_id", currentUser.id)
         .maybeSingle();
 
-      if (findError) {
-        likeButton.disabled = false;
-        return message(findError.message);
-      }
-
-      let error;
-
       if (existing) {
-        ({ error } = await db.from("likes")
-          .delete()
-          .eq("post_id", postId)
-          .eq("user_id", currentUser.id));
+        await db.from("likes").delete().eq("id", existing.id);
       } else {
-        ({ error } = await db.from("likes")
-          .insert({
-            post_id: postId,
-            user_id: currentUser.id
-          }));
+        const { error } = await db.from("likes").insert({
+          post_id: postId,
+          user_id: currentUser.id
+        });
+
+        if (error) return message(error.message);
       }
 
-      if (error) {
-        likeButton.disabled = false;
-        return message(error.message);
-      }
-
-      await loadPosts();
+      loadPosts();
       return;
     }
 
-    if (addButton) {
-      if (!currentUser) {
-        return message("Войди, чтобы писать комментарии.");
-      }
+    const commentButton = event.target.closest("[data-comment]");
 
-      const postId = addButton.dataset.addComment;
-      const article = addButton.closest("article");
-      const input = article.querySelector(".comment-input");
-      const text = input.value.trim();
+    if (commentButton) {
+      if (!currentUser) return message("Войди, чтобы комментировать.");
 
-      if (!text) return message("Напиши текст комментария.");
+      const postId = commentButton.dataset.comment;
+      const input = el(`comment-${postId}`);
+      const commentText = input.value.trim();
 
-      addButton.disabled = true;
+      if (!commentText) return;
 
       const { error } = await db.from("comments").insert({
         post_id: postId,
         user_id: currentUser.id,
+        content: commentText
+      });
+
+      if (error) return message(error.message);
+
+      loadPosts();
+    }
+  });
+
+  if (publishBtn) {
+    publishBtn.onclick = async () => {
+      if (!currentUser) return message("Сначала войди в аккаунт.");
+
+      const text = postText.value.trim();
+      if (!text) return;
+
+      const { error } = await db.from("posts").insert({
+        user_id: currentUser.id,
         content: text
       });
 
-      addButton.disabled = false;
+      if (error) return message(error.message);
 
-      if (error) return message("Ошибка комментария: " + error.message);
+      postText.value = "";
+      loadPosts();
+    };
+  }
 
-      message("Комментарий добавлен!");
-      await loadPosts();
-      return;
-    }
-
-    if (deleteButton) {
-      if (!currentUser) return;
-
-      const commentId = deleteButton.dataset.deleteComment;
-      deleteButton.disabled = true;
-
-      const { error } = await db.from("comments")
-        .delete()
-        .eq("id", commentId)
-        .eq("user_id", currentUser.id);
-
-      if (error) {
-        deleteButton.disabled = false;
-        return message("Ошибка удаления: " + error.message);
-      }
-
-      message("Комментарий удалён.");
-      await loadPosts();
-    }
-  });
-
-  publishBtn.onclick = async () => {
-    if (!currentUser) return message("Сначала войди в аккаунт.");
-
-    const text = postText.value.trim();
-    if (!text) return message("Напиши что-нибудь перед публикацией.");
-
-    publishBtn.disabled = true;
-    publishBtn.textContent = "Публикуем...";
-
-    const { error } = await db.from("posts").insert({
-      user_id: currentUser.id,
-      content: text
-    });
-
-    publishBtn.disabled = false;
-    publishBtn.textContent = "Опубликовать";
-
-    if (error) return message("Ошибка публикации: " + error.message);
-
-    postText.value = "";
-    message("Публикация добавлена!");
-    await loadPosts();
-  };
-
-  db.auth.onAuthStateChange((event, session) => {
+  db.auth.onAuthStateChange(async (_event, session) => {
     currentUser = session?.user || null;
+    openedUserProfile = null;
+
+    userProfilePage.style.display = "none";
+    postsContainer.style.display = "";
+    profileBox.style.display = "";
+    authBox.style.display = "";
+
     updateAuthUI();
-    loadPosts();
+    await loadPosts();
   });
 
-  db.auth.getSession().then(({ data, error }) => {
-    if (error) return message(error.message);
-
+  db.auth.getSession().then(async ({ data }) => {
     currentUser = data.session?.user || null;
     updateAuthUI();
-    loadPosts();
+    await loadPosts();
   });
 }
