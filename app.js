@@ -93,7 +93,7 @@ function startApp() {
   }
 async function loadMyProfile() {
   if (!currentUser) return;
-
+profileBox.style.display = "";
   const { data, error } = await db
     .from("profiles")
     .select("username,full_name,bio,avatar_url")
