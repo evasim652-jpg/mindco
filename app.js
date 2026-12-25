@@ -33,30 +33,21 @@ profileBox.style.cssText = "padding:18px;margin-bottom:18px;display:none";
 
 profileBox.innerHTML = `
   <h2>Мой профиль</h2>
-
   <div style="text-align:center;margin-bottom:15px">
-    <img id="myAvatar"
-      src=""
-      alt="Аватар"
+    <img id="myAvatar" src="" alt="Аватар"
       style="width:100px;height:100px;border-radius:50%;object-fit:cover;background:#e5eaf1">
   </div>
-
   <label>Фотография профиля</label>
   <input id="avatarFile" type="file" accept="image/*">
-
   <label>Имя пользователя</label>
   <input id="profileUsername" placeholder="Имя пользователя">
-
   <label>Имя и фамилия</label>
   <input id="profileFullName" placeholder="Имя и фамилия">
-
   <label>О себе</label>
   <textarea id="profileBio" placeholder="Расскажи о себе..." rows="3"></textarea>
-
   <button class="primary" id="saveProfile" style="margin-top:12px">
     Сохранить профиль
   </button>
-
   <p id="profileMessage"></p>
 `;
 
@@ -72,12 +63,11 @@ script.onerror = () => {
 document.head.appendChild(script);
 
 function startApp() {
-  const db = window.supabase.createClient(
-    SUPABASE_URL,
-    SUPABASE_KEY
-  );
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   let currentUser = null;
+  let openedUserProfile = false;
+
   const el = id => document.getElementById(id);
 
   function message(text) {
@@ -85,7 +75,7 @@ function startApp() {
   }
 
   function escapeHTML(value) {
-    return String(value).replace(/[&<>"']/g, char => ({
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
       "&": "&amp;",
       "<": "&lt;",
       ">": "&gt;",
@@ -120,7 +110,6 @@ function startApp() {
 
   el("avatarFile").onchange = () => {
     const file = el("avatarFile").files[0];
-
     if (file) {
       el("myAvatar").src = URL.createObjectURL(file);
     }
@@ -178,9 +167,9 @@ function startApp() {
       const { error } = await db
         .from("profiles")
         .update({
-          username: username,
+          username,
           full_name: fullName,
-          bio: bio,
+          bio,
           avatar_url: avatarUrl
         })
         .eq("id", currentUser.id);
@@ -213,8 +202,10 @@ function startApp() {
     el("loginBtn").hidden = !!currentUser;
     el("logoutBtn").hidden = !currentUser;
 
-    composer.style.display = currentUser ? "" : "none";
-    profileBox.style.display = currentUser ? "" : "none";
+    if (!openedUserProfile) {
+      composer.style.display = currentUser ? "" : "none";
+      profileBox.style.display = currentUser ? "" : "none";
+    }
 
     if (currentUser) {
       loadMyProfile();
@@ -234,7 +225,10 @@ function startApp() {
       email,
       password,
       options: {
-        data: { username, full_name: username }
+        data: {
+          username,
+          full_name: username
+        }
       }
     });
 
@@ -261,77 +255,98 @@ function startApp() {
     if (error) message(error.message);
   };
 
-  async function loadPosts() {
-    async function openUserProfile(userId) {
-  userProfilePage.style.display = "block";
-  postsContainer.style.display = "none";
-  composer.style.display = "none";
-  profileBox.style.display = "none";
+  async function openUserProfile(userId) {
+    openedUserProfile = true;
 
-  userProfilePage.innerHTML = "<p>Загружаем профиль...</p>";
+    userProfilePage.style.display = "block";
+    postsContainer.style.display = "none";
+    composer.style.display = "none";
+    profileBox.style.display = "none";
 
-  const { data: profile, error } = await db
-    .from("profiles")
-    .select("id,username,full_name,bio,avatar_url")
-    .eq("id", userId)
-    .single();
+    userProfilePage.innerHTML = `
+      <section class="card" style="padding:20px">
+        <p>Загружаем профиль...</p>
+      </section>
+    `;
 
-  if (error) {
-    userProfilePage.innerHTML = "<p>Не удалось загрузить профиль.</p>";
-    return;
-  }
+    const { data: profile, error } = await db
+      .from("profiles")
+      .select("id,username,full_name,bio,avatar_url")
+      .eq("id", userId)
+      .single();
 
-  const { data: posts, error: postsError } = await db
-    .from("posts")
-    .select("content,created_at")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false });
-
-  if (postsError) {
-    userProfilePage.innerHTML = "<p>Не удалось загрузить публикации.</p>";
-    return;
-  }
-
-  const avatar = profile.avatar_url ||
-    "https://placehold.co/120x120?text=Avatar";
-
-  userProfilePage.innerHTML = `
-    <section class="card" style="padding:20px;margin-bottom:18px">
-      <button id="backToFeed">← Назад в ленту</button>
-
-      <div style="text-align:center;margin-top:18px">
-        <img src="${escapeHTML(avatar)}"
-          alt="Аватар"
-          style="width:120px;height:120px;border-radius:50%;object-fit:cover">
-
-        <h2>${escapeHTML(profile.full_name || profile.username || "Пользователь")}</h2>
-        <p>@${escapeHTML(profile.username || "")}</p>
-        <p>${escapeHTML(profile.bio || "Пока ничего не рассказал о себе.")}</p>
-      </div>
-    </section>
-
-    <h3>Публикации пользователя</h3>
-
-    ${
-      posts.length
-        ? posts.map(post => `
-          <article class="card" style="padding:16px;margin-bottom:12px">
-            <p>${escapeHTML(post.content)}</p>
-            <small>${escapeHTML(new Date(post.created_at).toLocaleString("ru-RU"))}</small>
-          </article>
-        `).join("")
-        : "<p>Пока нет публикаций.</p>"
+    if (error) {
+      userProfilePage.innerHTML = `
+        <section class="card" style="padding:20px">
+          <button id="backToFeed">← Назад в ленту</button>
+          <p>Не удалось загрузить профиль: ${escapeHTML(error.message)}</p>
+        </section>
+      `;
+      el("backToFeed").onclick = closeUserProfile;
+      return;
     }
-  `;
 
-  document.querySelector("#backToFeed").onclick = () => {
+    const avatar = profile.avatar_url ||
+      "https://placehold.co/120x120?text=Avatar";
+
+    const { data: userPosts, error: postsError } = await db
+      .from("posts")
+      .select("id,content,created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (postsError) {
+      userProfilePage.innerHTML = `
+        <section class="card" style="padding:20px">
+          <button id="backToFeed">← Назад в ленту</button>
+          <p>Ошибка загрузки публикаций: ${escapeHTML(postsError.message)}</p>
+        </section>
+      `;
+      el("backToFeed").onclick = closeUserProfile;
+      return;
+    }
+
+    userProfilePage.innerHTML = `
+      <section class="card" style="padding:20px;margin-bottom:18px">
+        <button id="backToFeed">← Назад в ленту</button>
+
+        <div style="text-align:center;margin-top:18px">
+          <img src="${escapeHTML(avatar)}"
+            alt="Аватар"
+            style="width:120px;height:120px;border-radius:50%;object-fit:cover">
+
+          <h2>${escapeHTML(profile.full_name || profile.username || "Пользователь")}</h2>
+          <p>@${escapeHTML(profile.username || "")}</p>
+          <p>${escapeHTML(profile.bio || "Пока ничего не рассказал о себе.")}</p>
+        </div>
+      </section>
+
+      <h3>Публикации пользователя</h3>
+
+      ${
+        userPosts.length
+          ? userPosts.map(post => `
+            <article class="card" style="padding:16px;margin-bottom:12px">
+              <p>${escapeHTML(post.content)}</p>
+              <small>${escapeHTML(new Date(post.created_at).toLocaleString("ru-RU"))}</small>
+            </article>
+          `).join("")
+          : "<p>Пока нет публикаций.</p>"
+      }
+    `;
+
+    el("backToFeed").onclick = closeUserProfile;
+  }
+
+  function closeUserProfile() {
+    openedUserProfile = false;
     userProfilePage.style.display = "none";
     postsContainer.style.display = "";
     updateAuthUI();
-  };
-    }
-    postsContainer.innerHTML = "<p>Загружаем публикации...</p>";
+    loadPosts();
+  }
 
+  async function loadPosts() {
     const { data: posts, error } = await db
       .from("posts")
       .select("id,user_id,content,created_at")
@@ -373,7 +388,6 @@ function startApp() {
     }
 
     const comments = commentResult.data || [];
-
     comments.forEach(comment => userIds.push(comment.user_id));
 
     const allUserIds = [...new Set(userIds)];
@@ -389,13 +403,11 @@ function startApp() {
     }
 
     const names = {};
-
     (profiles || []).forEach(profile => {
       names[profile.id] = profile.username;
     });
 
     const likes = likeResult.data || [];
-
     postCount.textContent = posts.length;
 
     postsContainer.innerHTML = posts.map(post => {
@@ -413,7 +425,6 @@ function startApp() {
 
       const commentsHTML = postComments.map(comment => {
         const commentName = names[comment.user_id] || "Пользователь";
-
         const commentDate = new Date(comment.created_at)
           .toLocaleString("ru-RU");
 
@@ -444,11 +455,11 @@ function startApp() {
             </div>
             <div>
               <strong>
-  <a href="#" data-user-profile="${escapeHTML(post.user_id)}"
-     style="color:inherit;text-decoration:none">
-    ${escapeHTML(name)}
-  </a>
-</strong>
+                <a href="#" data-user-profile="${escapeHTML(post.user_id)}"
+                  style="color:inherit;text-decoration:none">
+                  ${escapeHTML(name)}
+                </a>
+              </strong>
               <small>${escapeHTML(date)}</small>
             </div>
           </div>
@@ -458,23 +469,19 @@ function startApp() {
           <div style="padding:12px 0">
             <button class="primary"
               data-like-post="${escapeHTML(post.id)}"
-              style="background:${liked ? "#dceaff" : "#f0f4fa"};
-              color:#1765c1">
+              style="background:${liked ? "#dceaff" : "#f0f4fa"};color:#1765c1">
               ${liked ? "♥" : "♡"} ${postLikes.length} Лайк
             </button>
           </div>
 
           <div style="border-top:1px solid #e5eaf1;padding-top:12px">
             <strong>Комментарии (${postComments.length})</strong>
-
             <div>${commentsHTML}</div>
 
-            <textarea
-              class="comment-input"
+            <textarea class="comment-input"
               placeholder="Напиши комментарий..."
               rows="2"
-              style="width:100%;margin-top:12px;padding:10px;border-radius:10px;box-sizing:border-box"
-            ></textarea>
+              style="width:100%;margin-top:12px;padding:10px;border-radius:10px;box-sizing:border-box"></textarea>
 
             <button class="primary"
               data-add-comment="${escapeHTML(post.id)}"
@@ -488,7 +495,7 @@ function startApp() {
   }
 
   postsContainer.addEventListener("click", async event => {
-        const profileLink = event.target.closest("[data-user-profile]");
+    const profileLink = event.target.closest("[data-user-profile]");
 
     if (profileLink) {
       event.preventDefault();
@@ -496,6 +503,7 @@ function startApp() {
       await openUserProfile(userId);
       return;
     }
+
     const likeButton = event.target.closest("[data-like-post]");
     const addButton = event.target.closest("[data-add-comment]");
     const deleteButton = event.target.closest("[data-delete-comment]");
@@ -596,7 +604,6 @@ function startApp() {
     if (!currentUser) return message("Сначала войди в аккаунт.");
 
     const text = postText.value.trim();
-
     if (!text) return message("Напиши что-нибудь перед публикацией.");
 
     publishBtn.disabled = true;
