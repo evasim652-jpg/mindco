@@ -27,4 +27,128 @@ postsEl.addEventListener("click",e=>{
 document.getElementById("search").addEventListener("input",e=>render(e.target.value));
 document.getElementById("profileBtn").addEventListener("click",()=>toast("Профиль подключим на следующем этапе"));
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
-render();
+render();// MIND & CO — авторизация Supabase
+(async function mindCoAuth() {
+  const SUPABASE_URL = "https://mfimrlbxscglzgvunida.supabase.co/rest/v1/";
+  const SUPABASE_KEY = "sb_publishable_3cz2-UzKsN2L3FitNBuovg_AC7ojR7F";
+
+  const script = document.createElement("script");
+  script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+  document.head.appendChild(script);
+
+  await new Promise((resolve, reject) => {
+    script.onload = resolve;
+    script.onerror = reject;
+  });
+
+  const db = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+  );
+
+  const box = document.createElement("section");
+  box.style.cssText =
+    "background:white;padding:18px;margin:16px;border-radius:14px;box-shadow:0 2px 12px #0001";
+
+  box.innerHTML = `
+    <h2>MIND & CO — аккаунт</h2>
+    <p id="authStatus">Войди или создай аккаунт</p>
+    <form id="authForm">
+      <input id="authName" placeholder="Имя пользователя"
+        autocomplete="username"
+        style="display:block;width:100%;padding:12px;margin:8px 0;box-sizing:border-box">
+      <input id="authEmail" type="email" placeholder="Электронная почта"
+        required autocomplete="email"
+        style="display:block;width:100%;padding:12px;margin:8px 0;box-sizing:border-box">
+      <input id="authPassword" type="password" placeholder="Пароль (не менее 6 символов)"
+        required minlength="6" autocomplete="current-password"
+        style="display:block;width:100%;padding:12px;margin:8px 0;box-sizing:border-box">
+      <button type="submit" style="padding:12px;background:#0b5cff;color:white;border:0;border-radius:8px">
+        Зарегистрироваться
+      </button>
+      <button type="button" id="loginBtn" style="padding:12px">
+        Войти
+      </button>
+      <button type="button" id="logoutBtn" style="padding:12px;display:none">
+        Выйти
+      </button>
+    </form>
+    <p id="authMessage"></p>
+  `;
+
+  document.querySelector("main").prepend(box);
+
+  const $ = id => document.getElementById(id);
+  const message = text => $("authMessage").textContent = text;
+
+  $("authForm").addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const email = $("authEmail").value.trim();
+    const password = $("authPassword").value;
+    const username = $("authName").value.trim();
+
+    if (!username) {
+      message("Введи имя пользователя для регистрации.");
+      return;
+    }
+
+    const { data, error } = await db.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          username: username,
+          full_name: username
+        }
+      }
+    });
+
+    if (error) {
+      message(error.message);
+      return;
+    }
+
+    message(
+      data.session
+        ? "Аккаунт создан! Добро пожаловать в MIND & CO."
+        : "Проверь почту и подтверди регистрацию."
+    );
+  });
+
+  $("loginBtn").addEventListener("click", async () => {
+    const { error } = await db.auth.signInWithPassword({
+      email: $("authEmail").value.trim(),
+      password: $("authPassword").value
+    });
+
+    message(error ? error.message : "Ты вошёл в MIND & CO!");
+  });
+
+  $("logoutBtn").addEventListener("click", async () => {
+    const { error } = await db.auth.signOut();
+    message(error ? error.message : "Ты вышел из аккаунта.");
+  });
+
+  async function updateAuth() {
+    const { data } = await db.auth.getSession();
+    const user = data.session?.user;
+
+    $("authStatus").textContent = user
+      ? "Ты вошёл: " + user.email
+      : "Войди или создай аккаунт";
+
+    $("authName").style.display = user ? "none" : "block";
+    $("authPassword").style.display = user ? "none" : "block";
+    $("authForm").querySelector('[type="submit"]').style.display =
+      user ? "none" : "inline-block";
+    $("loginBtn").style.display = user ? "none" : "inline-block";
+    $("logoutBtn").style.display = user ? "inline-block" : "none";
+  }
+
+  db.auth.onAuthStateChange(() => {
+    updateAuth();
+  });
+
+  await updateAuth();
+})();
