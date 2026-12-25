@@ -206,11 +206,12 @@ el("saveProfile").onclick = async () => {
     el("logoutBtn").hidden = !currentUser;
 
     composer.style.display = currentUser ? "" : "none";
+    profileBox.style.display = currentUser ? "" : "none";
 
-profileBox.style.display = currentUser ? "" : "none";
-
-if (currentUser) {
-  loadMyProfile();
+    if (currentUser) {
+      loadMyProfile();
+    }
+}
 }
 }
 }
