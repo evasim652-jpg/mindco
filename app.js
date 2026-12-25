@@ -136,28 +136,45 @@ function startApp() {
     const postIds = posts.map(post => post.id);
     const userIds = [...new Set(posts.map(post => post.user_id))];
 
-    const [profileResult, likeResult] = await Promise.all([
-      db.from("profiles")
-        .select("id,username")
-        .in("id", userIds),
-
+    const [likeResult, commentResult] = await Promise.all([
       db.from("likes")
         .select("post_id,user_id")
-        .in("post_id", postIds)
-    ]);
+        .in("post_id", postIds),
 
-    if (profileResult.error) {
-      postsContainer.textContent = "Ошибка профилей: " + profileResult.error.message;
-      return;
-    }
+      db.from("comments")
+        .select("id,post_id,user_id,content,created_at")
+        .in("post_id", postIds)
+        .order("created_at", { ascending: true })
+    ]);
 
     if (likeResult.error) {
       postsContainer.textContent = "Ошибка лайков: " + likeResult.error.message;
       return;
     }
 
+    if (commentResult.error) {
+      postsContainer.textContent = "Ошибка комментариев: " + commentResult.error.message;
+      return;
+    }
+
+    const comments = commentResult.data || [];
+
+    comments.forEach(comment => userIds.push(comment.user_id));
+
+    const allUserIds = [...new Set(userIds)];
+
+    const { data: profiles, error: profileError } = await db
+      .from("profiles")
+      .select("id,username")
+      .in("id", allUserIds);
+
+    if (profileError) {
+      postsContainer.textContent = "Ошибка профилей: " + profileError.message;
+      return;
+    }
+
     const names = {};
-    (profileResult.data || []).forEach(profile => {
+    (profiles || []).forEach(profile => {
       names[profile.id] = profile.username;
     });
 
@@ -168,12 +185,41 @@ function startApp() {
     postsContainer.innerHTML = posts.map(post => {
       const name = names[post.user_id] || "Пользователь";
       const date = new Date(post.created_at).toLocaleString("ru-RU");
+
       const postLikes = likes.filter(like => like.post_id === post.id);
       const liked = currentUser &&
         postLikes.some(like => like.user_id === currentUser.id);
 
+      const postComments = comments.filter(
+        comment => comment.post_id === post.id
+      );
+
+      const commentsHTML = postComments.map(comment => {
+        const commentName = names[comment.user_id] || "Пользователь";
+        const commentDate = new Date(comment.created_at)
+          .toLocaleString("ru-RU");
+
+        return `
+          <div style="padding:10px;margin-top:8px;background:#f2f6fc;border-radius:10px">
+            <strong>${escapeHTML(commentName)}</strong>
+            <small style="display:block;color:#777">
+              ${escapeHTML(commentDate)}
+            </small>
+            <div style="margin-top:5px">
+              ${escapeHTML(comment.content)}
+            </div>
+            ${
+              currentUser && currentUser.id === comment.user_id
+                ? `<button data-delete-comment="${escapeHTML(comment.id)}"
+                    style="margin-top:6px">Удалить</button>`
+                : ""
+            }
+          </div>
+        `;
+      }).join("");
+
       return `
-        <article class="card post">
+        <article class="card post" data-post-id="${escapeHTML(post.id)}">
           <div class="post-head">
             <div class="avatar">
               ${escapeHTML(name.slice(0, 2).toUpperCase())}
@@ -187,12 +233,30 @@ function startApp() {
           <div class="post-body">${escapeHTML(post.content)}</div>
 
           <div style="padding:12px 0">
-            <button
-              class="primary"
+            <button class="primary"
               data-like-post="${escapeHTML(post.id)}"
               style="background:${liked ? "#dceaff" : "#f0f4fa"};
               color:#1765c1">
               ${liked ? "♥" : "♡"} ${postLikes.length} Лайк
+            </button>
+          </div>
+
+          <div style="border-top:1px solid #e5eaf1;padding-top:12px">
+            <strong>Комментарии (${postComments.length})</strong>
+
+            <div>${commentsHTML}</div>
+
+            <textarea
+              class="comment-input"
+              placeholder="Напиши комментарий..."
+              rows="2"
+              style="width:100%;margin-top:12px;padding:10px;border-radius:10px;box-sizing:border-box"
+            ></textarea>
+
+            <button class="primary"
+              data-add-comment="${escapeHTML(post.id)}"
+              style="margin-top:8px">
+              Отправить комментарий
             </button>
           </div>
         </article>
@@ -201,57 +265,104 @@ function startApp() {
   }
 
   postsContainer.addEventListener("click", async event => {
-    const button = event.target.closest("[data-like-post]");
-    if (!button) return;
+    const likeButton = event.target.closest("[data-like-post]");
+    const addButton = event.target.closest("[data-add-comment]");
+    const deleteButton = event.target.closest("[data-delete-comment]");
 
-    if (!currentUser) {
-      return message("Войди, чтобы ставить лайки.");
-    }
+    if (likeButton) {
+      if (!currentUser) return message("Войди, чтобы ставить лайки.");
 
-    const postId = button.dataset.likePost;
-    button.disabled = true;
+      const postId = likeButton.dataset.likePost;
+      likeButton.disabled = true;
 
-    const { data: existing, error: findError } = await db
-      .from("likes")
-      .select("id")
-      .eq("post_id", postId)
-      .eq("user_id", currentUser.id)
-      .maybeSingle();
-
-    if (findError) {
-      button.disabled = false;
-      return message("Ошибка проверки лайка: " + findError.message);
-    }
-
-    let error;
-
-    if (existing) {
-      ({ error } = await db
+      const { data: existing, error: findError } = await db
         .from("likes")
-        .delete()
+        .select("id")
         .eq("post_id", postId)
-        .eq("user_id", currentUser.id));
-    } else {
-      ({ error } = await db
-        .from("likes")
-        .insert({
-          post_id: postId,
-          user_id: currentUser.id
-        }));
+        .eq("user_id", currentUser.id)
+        .maybeSingle();
+
+      if (findError) {
+        likeButton.disabled = false;
+        return message(findError.message);
+      }
+
+      let error;
+
+      if (existing) {
+        ({ error } = await db.from("likes")
+          .delete()
+          .eq("post_id", postId)
+          .eq("user_id", currentUser.id));
+      } else {
+        ({ error } = await db.from("likes")
+          .insert({
+            post_id: postId,
+            user_id: currentUser.id
+          }));
+      }
+
+      if (error) {
+        likeButton.disabled = false;
+        return message(error.message);
+      }
+
+      await loadPosts();
+      return;
     }
 
-    if (error) {
-      button.disabled = false;
-      return message("Ошибка лайка: " + error.message);
+    if (addButton) {
+      if (!currentUser) {
+        return message("Войди, чтобы писать комментарии.");
+      }
+
+      const postId = addButton.dataset.addComment;
+      const article = addButton.closest("article");
+      const input = article.querySelector(".comment-input");
+      const text = input.value.trim();
+
+      if (!text) return message("Напиши текст комментария.");
+
+      addButton.disabled = true;
+
+      const { error } = await db.from("comments").insert({
+        post_id: postId,
+        user_id: currentUser.id,
+        content: text
+      });
+
+      addButton.disabled = false;
+
+      if (error) return message("Ошибка комментария: " + error.message);
+
+      message("Комментарий добавлен!");
+      await loadPosts();
+      return;
     }
 
-    await loadPosts();
+    if (deleteButton) {
+      if (!currentUser) return;
+
+      const commentId = deleteButton.dataset.deleteComment;
+      deleteButton.disabled = true;
+
+      const { error } = await db.from("comments")
+        .delete()
+        .eq("id", commentId)
+        .eq("user_id", currentUser.id);
+
+      if (error) {
+        deleteButton.disabled = false;
+        return message("Ошибка удаления: " + error.message);
+      }
+
+      message("Комментарий удалён.");
+      await loadPosts();
+    }
   });
 
   publishBtn.onclick = async () => {
-    if (!currentUser) {
-      return message("Сначала войди в аккаунт.");
-    }
+    if (!currentUser) return message("Сначала войди в аккаунт.");
 
     const text = postText.value.trim();
     if (!text) return message("Напиши что-нибудь перед публикацией.");
