@@ -791,7 +791,86 @@ function startApp() {
     });
   }
 
-  async function openChat(userId) {
+  
+async function openChat(userId) {
+  if (!currentUser || !userId || userId === currentUser.id) return;
+
+  stopMessageRefresh();
+  activeChatUser = userId;
+  openedUserProfile = null;
+
+  const { data: person, error } = await db
+    .from("profiles")
+    .select("*")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error || !person) {
+    activeChatUser = null;
+    return message(error?.message || "Пользователь не найден.");
+  }
+
+  // Переключаем экран на личные сообщения
+  userProfilePage.style.display = "none";
+  postsContainer.style.display = "none";
+  profileBox.style.display = "none";
+  authBox.style.display = "none";
+
+  if (feedTabs) feedTabs.style.display = "none";
+  if (messagesSection) messagesSection.style.display = "none";
+  if (composer) composer.style.display = "none";
+
+  messagesPage.style.display = "block";
+
+  messagesPage.innerHTML = `
+    <div style="padding:12px">
+      <button id="backToDialogsBtn">← К диалогам</button>
+
+      <div style="display:flex;align-items:center;gap:10px;margin:12px 0">
+        ${avatar(person.avatar_url, 48)}
+        <div>
+          <strong>${escapeHTML(person.full_name || person.username)}</strong>
+          <p>@${escapeHTML(person.username || "")}</p>
+        </div>
+      </div>
+
+      <div id="chatMessages"
+        style="min-height:220px;max-height:55vh;overflow-y:auto;padding:10px;border:1px solid #777;border-radius:10px">
+        Загрузка сообщений...
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <input id="chatMessageInput"
+          placeholder="Написать сообщение..."
+          style="flex:1;min-width:0">
+        <button id="sendChatMessageBtn">Отправить</button>
+      </div>
+    </div>
+  `;
+
+  el("backToDialogsBtn").onclick = async () => {
+    activeChatUser = null;
+    stopMessageRefresh();
+    await openMessages();
+  };
+
+  el("sendChatMessageBtn").onclick = sendChatMessage;
+
+  el("chatMessageInput").addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      sendChatMessage();
+    }
+  });
+
+  await loadChatMessages();
+
+  messageRefreshTimer = setInterval(() => {
+    if (activeChatUser === userId) {
+      loadChatMessages();
+    }
+  }, 5000);
+}
+ {
     if (!currentUser || userId === currentUser.id) return;
 
     stopMessageRefresh();
